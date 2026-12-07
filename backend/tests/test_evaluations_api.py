@@ -284,3 +284,189 @@ def test_export_ranking_csv_empty(client):
     lines = content.strip().split("\n")
     assert len(lines) == 1  # only header
     assert "job_id" in lines[0]
+
+# ---------------------------------------------------------------------------
+# Application-tracking state machine
+# ---------------------------------------------------------------------------
+
+
+def test_job_fail_endpoint_marks_fetch_failed(client):
+    """POST /api/v1/jobs/{id}/fail marks a job as fetch_failed."""
+    client.put("/api/v1/profiles/default", json={
+        "name": "Alex Chen",
+        "email": "alex@example.com",
+        "skills": ["python", "docker", "aws", "pytorch"],
+        "experience_years": 5,
+        "experience_level": "senior",
+        "preferred_locations": ["new york"],
+        "role_types": ["ml engineer"],
+        "dealbreakers": [],
+        "remote_preference": "preferred",
+    })
+
+    job = client.post("/api/v1/jobs", json={
+        "source": "https://example.com/jobs/1",
+        "title": "Senior ML Engineer",
+        "company": "Acme Corp",
+        "location": "New York, NY",
+        "description": "We are looking for a Senior ML Engineer",
+        "requirements": ["Python", "PyTorch"],
+    }).json()
+
+    # Initially new
+    assert job["status"] == "new"
+
+    # Mark as fetch_failed
+    resp = client.post(f"/api/v1/jobs/{job['id']}/fail")
+    assert resp.status_code == 200
+
+    # Verify status changed to fetch_failed
+    resp = client.get(f"/api/v1/jobs/{job['id']}")
+    assert resp.json()["status"] == "fetch_failed"
+
+
+def test_job_retry_endpoint_restores_new_status(client):
+    """POST /api/v1/jobs/{id}/retry restores a fetch_failed job to new."""
+    client.put("/api/v1/profiles/default", json={
+        "name": "Alex Chen",
+        "email": "alex@example.com",
+        "skills": ["python", "docker", "aws", "pytorch"],
+        "experience_years": 5,
+        "experience_level": "senior",
+        "preferred_locations": ["new york"],
+        "role_types": ["ml engineer"],
+        "dealbreakers": [],
+        "remote_preference": "preferred",
+    })
+
+    job = client.post("/api/v1/jobs", json={
+        "source": "https://example.com/jobs/1",
+        "title": "Senior ML Engineer",
+        "company": "Acme Corp",
+        "location": "New York, NY",
+        "description": "We are looking for a Senior ML Engineer",
+        "requirements": ["Python", "PyTorch"],
+    }).json()
+
+    # Mark as fetch_failed
+    client.post(f"/api/v1/jobs/{job['id']}/fail")
+
+    # Verify fetch_failed
+    resp = client.get(f"/api/v1/jobs/{job['id']}")
+    assert resp.json()["status"] == "fetch_failed"
+
+    # Retry restores to new
+    resp = client.post(f"/api/v1/jobs/{job['id']}/retry")
+    assert resp.status_code == 200
+
+    resp = client.get(f"/api/v1/jobs/{job['id']}")
+    assert resp.json()["status"] == "new"
+
+
+def test_expired_vs_fetch_failed_distinction_automatic(client):
+    """Automatic transition: jobs with past deadline → expired, future → scored."""
+    client.put("/api/v1/profiles/default", json={
+        "name": "Alex Chen",
+        "email": "alex@example.com",
+        "skills": ["python", "docker", "aws", "pytorch"],
+        "experience_years": 5,
+        "experience_level": "senior",
+        "preferred_locations": ["new york"],
+        "role_types": ["ml engineer"],
+        "dealbreakers": [],
+        "remote_preference": "preferred",
+    })
+
+    # Create job with past deadline
+    job_expired = client.post("/api/v1/jobs", json={
+        "source": "https://example.com/jobs/expired",
+        "title": "Expired Job",
+        "company": "Company A",
+        "location": "New York, NY",
+        "description": "A job with a past deadline",
+        "requirements": ["Python"],
+        "deadline": "2020-01-01",
+    }).json()
+
+    # Create job with future deadline
+    job_scored = client.post("/api/v1/jobs", json={
+        "source": "https://example.com/jobs/scored",
+        "title": "Scored Job",
+        "company": "Company B",
+        "location": "Boston, MA",
+        "description": "A job with a future deadline",
+        "requirements": ["Python"],
+        "deadline": "2030-01-01",
+    }).json()
+
+    # Evaluate both (automatic status transition happens in service)
+    client.post("/api/v1/evaluations", json={"job_id": job_expired["id"]})
+    client.post("/api/v1/evaluations", json={"job_id": job_scored["id"]})
+
+    # Verify expired job has status "expired"
+    resp = client.get(f"/api/v1/jobs/{job_expired['id']}")
+    assert resp.json()["status"] == "expired"
+
+    # Verify scored job has status "scored"
+    resp = client.get(f"/api/v1/jobs/{job_scored['id']}")
+    assert resp.json()["status"] == "scored"
+
+
+def test_get_unassessed_fetch_failed_via_service():
+    """Step 5 report: get_unassessed_fetch_failed returns fetch_failed jobs."""
+    from datetime import date
+    from fastapi.testclient import TestClient
+    from backend.app.main import create_app
+    from sqlalchemy.orm import Session
+    from backend.app.database import engine, Base
+    from backend.app.models import Job, Profile
+    from backend.app.services.evaluation_service import EvaluationService
+
+    # Setup in-memory test
+    import os
+    os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+
+    from backend.app.database import Base, SessionLocal
+    from fastapi.testclient import TestClient as FCTestClient
+
+    Base.metadata.create_all(bind=engine)
+
+    session = SessionLocal()
+
+    # Create a default profile
+    profile = Profile(
+        name="Test",
+        email="test@test.com",
+        skills=["python"],
+        experience_years=3,
+        experience_level="mid",
+        preferred_locations=[],
+        role_types=[],
+        dealbreakers=[],
+        remote_preference="preferred",
+        is_default=True,
+    )
+    session.add(profile)
+    session.commit()
+
+    # Create a fetch_failed job
+    fetch_job = Job(
+        source="https://example.com/job/fetch",
+        title="Fetch Job",
+        company="Company",
+        location="Boston, MA",
+        description="A job that failed",
+        requirements=["Python"],
+        status="fetch_failed",
+    )
+    session.add(fetch_job)
+    session.commit()
+
+    # Test the service method
+    service = EvaluationService(session)
+    unassessed = service.get_unassessed_fetch_failed()
+    assert len(unassessed) == 1
+    assert unassessed[0].status == "fetch_failed"
+
+    session.close()
+    Base.metadata.drop_all(bind=engine)
