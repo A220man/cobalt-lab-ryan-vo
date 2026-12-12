@@ -4,7 +4,7 @@ Each round completes one feature or repair. Future items are planned, not implem
 
 ## Current round
 
-job-ranking
+auth-sso
 
 ## Roadmap
 
@@ -62,13 +62,17 @@ Acceptance:
 
 ### auth-sso — Keycloak OIDC authentication with SAML brokering
 
-Status: planned
+Status: in_progress
 
 Acceptance:
 - SPA PKCE login flow completes with state + nonce + PKCE
 - Tokens validated via issuer/audience claims
 - Role-based authorization on all data endpoints
 - Local demo mode refuses to start in production
+
+Implementation: `backend/app/api/auth.py`, `backend/app/api/__init__.py`
+
+Tests: `backend/tests/test_auth.py`
 
 ### llm-enrichment — Optional LLM-powered fit explanations (advisory only)
 
