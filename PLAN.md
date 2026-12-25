@@ -62,7 +62,7 @@ Acceptance:
 
 ### auth-sso — Keycloak OIDC authentication with SAML brokering
 
-Status: in_progress
+Status: done
 
 Acceptance:
 - SPA PKCE login flow completes with state + nonce + PKCE
