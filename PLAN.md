@@ -76,7 +76,7 @@ Tests: `backend/tests/test_auth.py`
 
 ### llm-enrichment — Optional LLM-powered fit explanations (advisory only)
 
-Status: planned
+Status: in_progress
 
 Acceptance:
 - LLM_API_KEY is the only LLM credential variable
