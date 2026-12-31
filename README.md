@@ -1,6 +1,6 @@
 # Cobalt Lab — Ryan Vo
 
-Current version: `1.14.0`.
+Current version: `1.15.0`.
 
 > Work in progress. This checkpoint may be incomplete or fail tests. See PLAN.md and STATUS.md before use.
 
@@ -74,6 +74,33 @@ The `ScoringEngine` evaluates a job posting against a candidate profile across f
 **Overall score** = Σ(dimension_score × weight)
 
 The engine is fully deterministic and runs offline — no LLM API key required.
+
+
+## LLM-Powered Fit Explanations (advisory only)
+
+The framework optionally supports LLM-enhanced fit explanations when `LLM_API_KEY`
+is configured in the environment. This feature is advisory-only and grounded in the
+deterministic evaluation record.
+
+- **Credential variable**: `LLM_API_KEY` is the only LLM credential variable
+- **Provider adapters**: OpenAI-compatible, Anthropic, and Gemini via httpx
+- **Offline mode**: works without any LLM key — falls back to the deterministic
+  engine explanation
+- **Error handling**: provider errors are redacted; never fabricated
+- **Advisory labeling**: all LLM output is prefixed with `[advisory]`
+- **Configuration**: `LLM_PROVIDER`, `LLM_MODEL`, and `LLM_BASE_URL` environment
+  variables control the adapter and model
+
+When `LLM_API_KEY` is not set, the existing deterministic explanation is used
+unchanged.
+
+Environment variables:
+| Variable       | Default                    | Description                    |
+|----------------|----------------------------|--------------------------------|
+| `LLM_API_KEY`  | *(required for LLM mode)*  | LLM API key                    |
+| `LLM_PROVIDER` | `openai`                   | LLM provider: openai \| anthropic \| gemini |
+| `LLM_MODEL`    | `gpt-4o-mini`              | Model name                     |
+| `LLM_BASE_URL` | *optional*                 | Custom base URL for the provider
 
 ## Project Structure
 

@@ -1,6 +1,17 @@
 # Changelog
 
+## 1.15.0 — work-in-progress checkpoint
+
+Partial code published for continued development. Known issues: STATUS.md.
+
 ## 1.14.0 — work-in-progress checkpoint
+## 1.15.0 — optional LLM-powered fit explanations (advisory only)
+
+- Added `backend/app/services/llm_enrichment.py` with optional LLM enrichment via httpx
+- Three provider adapters: OpenAI, Anthropic, Gemini (configurable via LLM_PROVIDER)
+- Offline mode: deterministic engine explanation when LLM_API_KEY is not set
+- All LLM output labeled `[advisory]` — never fabricated, errors redacted
+- Backward compatible: existing explanations unchanged when no LLM key configured
 
 Partial code published for continued development. Known issues: STATUS.md.
 

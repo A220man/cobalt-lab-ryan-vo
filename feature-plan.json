@@ -128,7 +128,7 @@
     {
       "id": "llm-enrichment",
       "title": "Optional LLM-powered fit explanations (advisory only)",
-      "status": "planned",
+      "status": "in_progress",
       "acceptance": [
         "LLM_API_KEY is the only LLM credential variable",
         "OpenAI-compatible, Anthropic, and Gemini adapters via httpx",
